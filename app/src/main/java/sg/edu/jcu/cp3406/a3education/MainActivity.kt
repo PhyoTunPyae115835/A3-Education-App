@@ -45,12 +45,20 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("quiz") {
                             val questionIndex = rememberSaveable { mutableStateOf(0) }
+                            val score = rememberSaveable { mutableStateOf(0) }
                             val index = questionIndex.value
+                            val question = practiceQuestions[index]
+                            val isLastQuestion = index == practiceQuestions.lastIndex
 
                             QuizScreen(
-                                question = practiceQuestions[index],
-                                onNext = if (index < practiceQuestions.lastIndex) {
+                                question = question,
+                                onNext = if (isLastQuestion) null else {
                                     { questionIndex.value = index + 1 }
+                                },
+                                onCorrectAnswer = { score.value += 1 },
+                                onBackHome = { navController.popBackStack() },
+                                finalScoreText = if (isLastQuestion) {
+                                    "Final score: ${score.value} out of ${practiceQuestions.size} correct"
                                 } else {
                                     null
                                 }
@@ -88,7 +96,13 @@ private val practiceQuestions = listOf(
 )
 
 @Composable
-fun QuizScreen(question: QuizQuestion, onNext: (() -> Unit)?) {
+fun QuizScreen(
+    question: QuizQuestion,
+    onNext: (() -> Unit)?,
+    onCorrectAnswer: () -> Unit,
+    onBackHome: () -> Unit,
+    finalScoreText: String?
+) {
     val selectedAnswer = rememberSaveable(question.country) {
         mutableStateOf<String?>(null)
     }
@@ -103,7 +117,14 @@ fun QuizScreen(question: QuizQuestion, onNext: (() -> Unit)?) {
 
         question.options.forEach { city ->
             Button(
-                onClick = { selectedAnswer.value = city },
+                onClick = {
+                    if (selectedAnswer.value == null) {
+                        selectedAnswer.value = city
+                        if (city == question.correctCapital) {
+                            onCorrectAnswer()
+                        }
+                    }
+                },
                 enabled = answer == null
             ) {
                 Text(city)
@@ -114,6 +135,12 @@ fun QuizScreen(question: QuizQuestion, onNext: (() -> Unit)?) {
             val result = if (answer == question.correctCapital) "Correct!" else "Incorrect."
             Text("$result ${question.correctCapital} is the capital of ${question.country}.")
             Text("Region: ${question.region}")
+            if (finalScoreText != null) {
+                Text(finalScoreText)
+                Button(onClick = onBackHome) {
+                    Text("Back to Home")
+                }
+            }
             if (onNext != null) {
                 Button(onClick = onNext) {
                     Text("Next Question")
