@@ -44,7 +44,17 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable("quiz") {
-                            QuizScreen()
+                            val questionIndex = rememberSaveable { mutableStateOf(0) }
+                            val index = questionIndex.value
+
+                            QuizScreen(
+                                question = practiceQuestions[index],
+                                onNext = if (index < practiceQuestions.lastIndex) {
+                                    { questionIndex.value = index + 1 }
+                                } else {
+                                    null
+                                }
+                            )
                         }
                     }
                 }
@@ -53,10 +63,35 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+data class QuizQuestion(
+    val country: String,
+    val correctCapital: String,
+    val region: String,
+    val options: List<String>
+)
+
+private val brazilQuestion = QuizQuestion(
+    country = "Brazil",
+    correctCapital = "Brasília",
+    region = "Latin America & Caribbean",
+    options = listOf("Rio de Janeiro", "Brasília", "Lima", "Buenos Aires")
+)
+
+private val practiceQuestions = listOf(
+    brazilQuestion,
+    QuizQuestion(
+        country = "Argentina",
+        correctCapital = "Buenos Aires",
+        region = "Latin America & Caribbean",
+        options = listOf("Lima", "Santiago", "Buenos Aires", "Montevideo")
+    )
+)
+
 @Composable
-fun QuizScreen() {
-    val selectedAnswer = rememberSaveable { mutableStateOf<String?>(null) }
-    val options = listOf("Rio de Janeiro", "Brasília", "Lima", "Buenos Aires")
+fun QuizScreen(question: QuizQuestion, onNext: (() -> Unit)?) {
+    val selectedAnswer = rememberSaveable(question.country) {
+        mutableStateOf<String?>(null)
+    }
     val answer = selectedAnswer.value
 
     Column(
@@ -64,9 +99,9 @@ fun QuizScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Capital Cities Quiz", style = MaterialTheme.typography.headlineMedium)
-        Text("What is the capital of Brazil?")
+        Text("What is the capital of ${question.country}?")
 
-        options.forEach { city ->
+        question.options.forEach { city ->
             Button(
                 onClick = { selectedAnswer.value = city },
                 enabled = answer == null
@@ -76,9 +111,14 @@ fun QuizScreen() {
         }
 
         if (answer != null) {
-            val result = if (answer == "Brasília") "Correct!" else "Incorrect."
-            Text("$result Brasília is the capital of Brazil.")
-            Text("Region: Latin America & Caribbean")
+            val result = if (answer == question.correctCapital) "Correct!" else "Incorrect."
+            Text("$result ${question.correctCapital} is the capital of ${question.country}.")
+            Text("Region: ${question.region}")
+            if (onNext != null) {
+                Button(onClick = onNext) {
+                    Text("Next Question")
+                }
+            }
         }
     }
 }
