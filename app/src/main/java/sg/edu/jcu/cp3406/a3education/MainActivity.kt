@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,15 +44,41 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable("quiz") {
-                            Text(
-                                text = "Capital Cities Quiz",
-                                modifier = Modifier.padding(24.dp),
-                                style = MaterialTheme.typography.headlineMedium
-                            )
+                            QuizScreen()
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun QuizScreen() {
+    val selectedAnswer = rememberSaveable { mutableStateOf<String?>(null) }
+    val options = listOf("Rio de Janeiro", "Brasília", "Lima", "Buenos Aires")
+    val answer = selectedAnswer.value
+
+    Column(
+        modifier = Modifier.padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Capital Cities Quiz", style = MaterialTheme.typography.headlineMedium)
+        Text("What is the capital of Brazil?")
+
+        options.forEach { city ->
+            Button(
+                onClick = { selectedAnswer.value = city },
+                enabled = answer == null
+            ) {
+                Text(city)
+            }
+        }
+
+        if (answer != null) {
+            val result = if (answer == "Brasília") "Correct!" else "Incorrect."
+            Text("$result Brasília is the capital of Brazil.")
+            Text("Region: Latin America & Caribbean")
         }
     }
 }
