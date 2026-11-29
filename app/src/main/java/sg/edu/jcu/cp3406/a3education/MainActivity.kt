@@ -60,6 +60,11 @@ class MainActivity : ComponentActivity() {
                                 ViewModelProvider(backStackEntry, factory)[QuizViewModel::class.java]
                             }
 
+                            if (quizViewModel.isLoading) {
+                                Text("Loading questions…", modifier = Modifier.padding(24.dp))
+                                return@composable
+                            }
+
                             QuizScreen(
                                 question = quizViewModel.currentQuestion,
                                 regionSource = quizViewModel.currentRegionSource,

@@ -38,4 +38,28 @@ class QuizRepository {
             region = country.getJSONObject("region").getString("value")
         )
     }
+
+    suspend fun fetchQuizQuestions(): List<QuizQuestion> {
+        val countries = listOf("br", "ar", "pe", "cl")
+            .map { code -> fetchCountry(code) }
+            .filter { it.name.isNotBlank() && it.capital.isNotBlank() }
+            .distinctBy { it.capital }
+
+        if (countries.size < 4) {
+            throw org.json.JSONException("The quiz needs four distinct capitals")
+        }
+
+        return countries.shuffled().map { country ->
+            val otherCapitals = countries
+                .filter { it != country }
+                .map { it.capital }
+
+            QuizQuestion(
+                country = country.name,
+                correctCapital = country.capital,
+                region = country.region,
+                options = (otherCapitals + country.capital).shuffled()
+            )
+        }
+    }
 }
