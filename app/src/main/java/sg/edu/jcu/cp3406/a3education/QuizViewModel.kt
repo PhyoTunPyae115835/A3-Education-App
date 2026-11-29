@@ -11,8 +11,11 @@ import kotlinx.coroutines.launch
 import org.json.JSONException
 import retrofit2.HttpException
 import java.io.IOException
+import android.database.sqlite.SQLiteException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
-class QuizViewModel(repository: QuizRepository) : ViewModel() {
+class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
     private var questions by mutableStateOf(repository.getPracticeQuestions())
 
     var isLoading by mutableStateOf(true)
@@ -62,6 +65,26 @@ class QuizViewModel(repository: QuizRepository) : ViewModel() {
         selectedAnswer = city
         if (city == currentQuestion.correctCapital) {
             score++
+        }
+
+        if (isLastQuestion) {
+            val result = QuizResult(
+                correctAnswers = score,
+                totalQuestions = totalQuestions,
+                completedAtMillis = System.currentTimeMillis()
+            )
+
+            viewModelScope.launch {
+                try {
+                    // Let the Room write finish if the player immediately returns home.
+                    withContext(NonCancellable) {
+                        repository.saveResult(result)
+                        Log.d("QuizHistory", "Saved ${result.correctAnswers}/${result.totalQuestions}")
+                    }
+                } catch (error: SQLiteException) {
+                    Log.e("QuizHistory", "Could not save quiz result", error)
+                }
+            }
         }
     }
 

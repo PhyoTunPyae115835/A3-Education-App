@@ -1,6 +1,7 @@
 package sg.edu.jcu.cp3406.a3education
 
 import org.json.JSONArray
+import kotlinx.coroutines.flow.Flow
 
 data class CountryDetails(
     val name: String,
@@ -8,7 +9,12 @@ data class CountryDetails(
     val region: String
 )
 
-class QuizRepository {
+class QuizRepository(private val resultDao: QuizResultDao) {
+
+    suspend fun saveResult(result: QuizResult) {
+        resultDao.insert(result)
+    }
+    fun observeResults(): Flow<List<QuizResult>> = resultDao.observeResults()
     private val brazilQuestion = QuizQuestion(
         country = "Brazil",
         correctCapital = "Brasília",

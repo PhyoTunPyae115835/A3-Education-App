@@ -4,32 +4,30 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import sg.edu.jcu.cp3406.a3education.ui.theme.A3EducationAppTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.dp
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import android.util.Log
-import androidx.compose.runtime.LaunchedEffect
-import java.io.IOException
-import retrofit2.HttpException
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import sg.edu.jcu.cp3406.a3education.ui.theme.A3EducationAppTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +37,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             A3EducationAppTheme {
                 val navController = rememberNavController()
+                val repository = remember {
+                    val dao = QuizDatabase.getInstance(applicationContext).quizResultDao()
+                    QuizRepository(dao)
+                }
+                val factory = remember(repository) {
+                    viewModelFactory {
+                        initializer { QuizViewModel(repository) }
+                        initializer { StatisticsViewModel(repository) }
+                    }
+                }
 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     NavHost(
@@ -48,20 +56,21 @@ class MainActivity : ComponentActivity() {
                     ) {
                         composable("home") {
                             HomeScreen(
-                                onStartQuiz = { navController.navigate("quiz") }
+                                onStartQuiz = { navController.navigate("quiz") },
+                                onOpenStatistics = { navController.navigate("statistics") }
                             )
                         }
-                        composable("quiz") { backStackEntry ->
 
-                            val quizViewModel = remember(backStackEntry) {
-                                val factory = viewModelFactory {
-                                    initializer { QuizViewModel(QuizRepository()) }
-                                }
+                        composable("quiz") { backStackEntry ->
+                            val quizViewModel = remember(backStackEntry, factory) {
                                 ViewModelProvider(backStackEntry, factory)[QuizViewModel::class.java]
                             }
 
                             if (quizViewModel.isLoading) {
-                                Text("Loading questions…", modifier = Modifier.padding(24.dp))
+                                Text(
+                                    text = "Loading questions…",
+                                    modifier = Modifier.padding(24.dp)
+                                )
                                 return@composable
                             }
 
@@ -70,13 +79,32 @@ class MainActivity : ComponentActivity() {
                                 regionSource = quizViewModel.currentRegionSource,
                                 answer = quizViewModel.selectedAnswer,
                                 onAnswerSelected = quizViewModel::selectAnswer,
-                                onNext = if (quizViewModel.isLastQuestion) null else quizViewModel::nextQuestion,
+                                onNext = if (quizViewModel.isLastQuestion) {
+                                    null
+                                } else {
+                                    quizViewModel::nextQuestion
+                                },
                                 onBackHome = { navController.popBackStack() },
                                 finalScoreText = if (quizViewModel.isLastQuestion) {
-                                    "Final score: ${quizViewModel.score} out of ${quizViewModel.totalQuestions} correct"
+                                    val score = quizViewModel.score
+                                    val total = quizViewModel.totalQuestions
+                                    "Final score: $score out of $total correct"
                                 } else {
                                     null
                                 }
+                            )
+                        }
+
+                        composable("statistics") { backStackEntry ->
+                            val statisticsViewModel = remember(backStackEntry, factory) {
+                                ViewModelProvider(backStackEntry, factory)[StatisticsViewModel::class.java]
+                            }
+                            val results: List<QuizResult>? by
+                            statisticsViewModel.results.collectAsState(initial = null)
+
+                            StatisticsScreen(
+                                results = results,
+                                onBackHome = { navController.popBackStack() }
                             )
                         }
                     }
@@ -93,6 +121,31 @@ data class QuizQuestion(
     val options: List<String>
 )
 
+@Composable
+fun HomeScreen(
+    onStartQuiz: () -> Unit,
+    onOpenStatistics: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            text = "Geography Quiz",
+            style = MaterialTheme.typography.headlineMedium
+        )
+        Text("Practise matching countries to their capital cities.")
+
+        Button(onClick = onStartQuiz) {
+            Text("Start Quiz")
+        }
+
+        Button(onClick = onOpenStatistics) {
+            Text("Statistics")
+        }
+    }
+}
 
 @Composable
 fun QuizScreen(
@@ -104,13 +157,14 @@ fun QuizScreen(
     onBackHome: () -> Unit,
     finalScoreText: String?
 ) {
-
-
     Column(
         modifier = Modifier.padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Capital Cities Quiz", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            text = "Capital Cities Quiz",
+            style = MaterialTheme.typography.headlineMedium
+        )
         Text("What is the capital of ${question.country}?")
 
         question.options.forEach { city ->
@@ -123,19 +177,20 @@ fun QuizScreen(
         }
 
         if (answer != null) {
-            val result = if (answer == question.correctCapital) "Correct!" else "Incorrect."
-            Text("$result ${question.correctCapital} is the capital of ${question.country}.")
+            val feedback = if (answer == question.correctCapital) "Correct!" else "Incorrect."
+            Text("$feedback ${question.correctCapital} is the capital of ${question.country}.")
             Text("Region: ${question.region}")
+
             if (regionSource != null) {
                 Text("Region source: $regionSource")
             }
+
             if (finalScoreText != null) {
                 Text(finalScoreText)
                 Button(onClick = onBackHome) {
                     Text("Back to Home")
                 }
-            }
-            if (onNext != null) {
+            } else if (onNext != null) {
                 Button(onClick = onNext) {
                     Text("Next Question")
                 }
@@ -145,18 +200,45 @@ fun QuizScreen(
 }
 
 @Composable
-fun HomeScreen(onStartQuiz: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+private fun StatisticsScreen(
+    results: List<QuizResult>?,
+    onBackHome: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Geography Quiz",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Text("Practise matching countries to their capital cities.")
-        Button(onClick = onStartQuiz) {
-            Text("Start Quiz")
+        item {
+            Text(
+                text = "User Statistics",
+                style = MaterialTheme.typography.headlineMedium
+            )
+        }
+
+        item {
+            Button(onClick = onBackHome) {
+                Text("Back to Home")
+            }
+        }
+
+        when {
+            results == null -> item {
+                Text("Loading results…")
+            }
+
+            results.isEmpty() -> item {
+                Text("Complete a quiz to see your results.")
+            }
+
+            else -> {
+                item {
+                    Text("Completed quizzes: ${results.size}")
+                }
+
+                items(results, key = { it.id }) { result ->
+                    Text("${result.correctAnswers} out of ${result.totalQuestions} correct")
+                }
+            }
         }
     }
 }
@@ -165,6 +247,9 @@ fun HomeScreen(onStartQuiz: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun GreetingPreview() {
     A3EducationAppTheme {
-        HomeScreen(onStartQuiz = {})
+        HomeScreen(
+            onStartQuiz = {},
+            onOpenStatistics = {}
+        )
     }
 }
