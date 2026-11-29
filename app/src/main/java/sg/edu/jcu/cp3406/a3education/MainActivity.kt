@@ -22,6 +22,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,22 +47,22 @@ class MainActivity : ComponentActivity() {
                                 onStartQuiz = { navController.navigate("quiz") }
                             )
                         }
-                        composable("quiz") {
-                            val questionIndex = rememberSaveable { mutableStateOf(0) }
-                            val score = rememberSaveable { mutableStateOf(0) }
-                            val index = questionIndex.value
-                            val question = practiceQuestions[index]
-                            val isLastQuestion = index == practiceQuestions.lastIndex
+                        composable("quiz") { backStackEntry ->
+                            val quizViewModel = remember(backStackEntry) {
+                                val factory = viewModelFactory {
+                                    initializer { QuizViewModel(QuizRepository()) }
+                                }
+                                ViewModelProvider(backStackEntry, factory)[QuizViewModel::class.java]
+                            }
 
                             QuizScreen(
-                                question = question,
-                                onNext = if (isLastQuestion) null else {
-                                    { questionIndex.value = index + 1 }
-                                },
-                                onCorrectAnswer = { score.value += 1 },
+                                question = quizViewModel.currentQuestion,
+                                answer = quizViewModel.selectedAnswer,
+                                onAnswerSelected = quizViewModel::selectAnswer,
+                                onNext = if (quizViewModel.isLastQuestion) null else quizViewModel::nextQuestion,
                                 onBackHome = { navController.popBackStack() },
-                                finalScoreText = if (isLastQuestion) {
-                                    "Final score: ${score.value} out of ${practiceQuestions.size} correct"
+                                finalScoreText = if (quizViewModel.isLastQuestion) {
+                                    "Final score: ${quizViewModel.score} out of ${quizViewModel.totalQuestions} correct"
                                 } else {
                                     null
                                 }
@@ -78,35 +82,17 @@ data class QuizQuestion(
     val options: List<String>
 )
 
-private val brazilQuestion = QuizQuestion(
-    country = "Brazil",
-    correctCapital = "Brasília",
-    region = "Latin America & Caribbean",
-    options = listOf("Rio de Janeiro", "Brasília", "Lima", "Buenos Aires")
-)
-
-private val practiceQuestions = listOf(
-    brazilQuestion,
-    QuizQuestion(
-        country = "Argentina",
-        correctCapital = "Buenos Aires",
-        region = "Latin America & Caribbean",
-        options = listOf("Lima", "Santiago", "Buenos Aires", "Montevideo")
-    )
-)
 
 @Composable
 fun QuizScreen(
     question: QuizQuestion,
+    answer: String?,
+    onAnswerSelected: (String) -> Unit,
     onNext: (() -> Unit)?,
-    onCorrectAnswer: () -> Unit,
     onBackHome: () -> Unit,
     finalScoreText: String?
 ) {
-    val selectedAnswer = rememberSaveable(question.country) {
-        mutableStateOf<String?>(null)
-    }
-    val answer = selectedAnswer.value
+
 
     Column(
         modifier = Modifier.padding(24.dp),
@@ -117,14 +103,7 @@ fun QuizScreen(
 
         question.options.forEach { city ->
             Button(
-                onClick = {
-                    if (selectedAnswer.value == null) {
-                        selectedAnswer.value = city
-                        if (city == question.correctCapital) {
-                            onCorrectAnswer()
-                        }
-                    }
-                },
+                onClick = { onAnswerSelected(city) },
                 enabled = answer == null
             ) {
                 Text(city)
