@@ -26,6 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import android.util.Log
+import androidx.compose.runtime.LaunchedEffect
+import java.io.IOException
+import retrofit2.HttpException
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,6 +52,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable("quiz") { backStackEntry ->
+
                             val quizViewModel = remember(backStackEntry) {
                                 val factory = viewModelFactory {
                                     initializer { QuizViewModel(QuizRepository()) }
@@ -57,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
                             QuizScreen(
                                 question = quizViewModel.currentQuestion,
+                                regionSource = quizViewModel.currentRegionSource,
                                 answer = quizViewModel.selectedAnswer,
                                 onAnswerSelected = quizViewModel::selectAnswer,
                                 onNext = if (quizViewModel.isLastQuestion) null else quizViewModel::nextQuestion,
@@ -86,6 +92,7 @@ data class QuizQuestion(
 @Composable
 fun QuizScreen(
     question: QuizQuestion,
+    regionSource: String?,
     answer: String?,
     onAnswerSelected: (String) -> Unit,
     onNext: (() -> Unit)?,
@@ -114,6 +121,9 @@ fun QuizScreen(
             val result = if (answer == question.correctCapital) "Correct!" else "Incorrect."
             Text("$result ${question.correctCapital} is the capital of ${question.country}.")
             Text("Region: ${question.region}")
+            if (regionSource != null) {
+                Text("Region source: $regionSource")
+            }
             if (finalScoreText != null) {
                 Text(finalScoreText)
                 Button(onClick = onBackHome) {
