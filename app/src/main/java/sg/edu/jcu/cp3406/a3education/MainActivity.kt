@@ -6,19 +6,30 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -29,14 +40,22 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import sg.edu.jcu.cp3406.a3education.ui.theme.A3EducationAppTheme
 
+private const val SETTINGS_FILE = "quiz_settings"
+private const val LARGER_QUIZ_TEXT_KEY = "larger_quiz_text"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        val preferences = getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
+
         setContent {
             A3EducationAppTheme {
                 val navController = rememberNavController()
+                var largerQuizText by remember {
+                    mutableStateOf(preferences.getBoolean(LARGER_QUIZ_TEXT_KEY, false))
+                }
                 val repository = remember {
                     val dao = QuizDatabase.getInstance(applicationContext).quizResultDao()
                     QuizRepository(dao)
@@ -57,7 +76,8 @@ class MainActivity : ComponentActivity() {
                         composable("home") {
                             HomeScreen(
                                 onStartQuiz = { navController.navigate("quiz") },
-                                onOpenStatistics = { navController.navigate("statistics") }
+                                onOpenStatistics = { navController.navigate("statistics") },
+                                onOpenSettings = { navController.navigate("settings") }
                             )
                         }
 
@@ -91,19 +111,36 @@ class MainActivity : ComponentActivity() {
                                     "Final score: $score out of $total correct"
                                 } else {
                                     null
-                                }
+                                },
+                                largerQuizText = largerQuizText
                             )
                         }
 
                         composable("statistics") { backStackEntry ->
                             val statisticsViewModel = remember(backStackEntry, factory) {
-                                ViewModelProvider(backStackEntry, factory)[StatisticsViewModel::class.java]
+                                ViewModelProvider(
+                                    backStackEntry,
+                                    factory
+                                )[StatisticsViewModel::class.java]
                             }
                             val results: List<QuizResult>? by
                             statisticsViewModel.results.collectAsState(initial = null)
 
                             StatisticsScreen(
                                 results = results,
+                                onBackHome = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable("settings") {
+                            SettingsScreen(
+                                largerQuizText = largerQuizText,
+                                onLargerQuizTextChange = { enabled ->
+                                    largerQuizText = enabled
+                                    preferences.edit()
+                                        .putBoolean(LARGER_QUIZ_TEXT_KEY, enabled)
+                                        .apply()
+                                },
                                 onBackHome = { navController.popBackStack() }
                             )
                         }
@@ -125,6 +162,7 @@ data class QuizQuestion(
 fun HomeScreen(
     onStartQuiz: () -> Unit,
     onOpenStatistics: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -144,6 +182,10 @@ fun HomeScreen(
         Button(onClick = onOpenStatistics) {
             Text("Statistics")
         }
+
+        Button(onClick = onOpenSettings) {
+            Text("Settings")
+        }
     }
 }
 
@@ -155,44 +197,60 @@ fun QuizScreen(
     onAnswerSelected: (String) -> Unit,
     onNext: (() -> Unit)?,
     onBackHome: () -> Unit,
-    finalScoreText: String?
+    finalScoreText: String?,
+    largerQuizText: Boolean = false
 ) {
+    val typography = MaterialTheme.typography
+    val questionStyle = if (largerQuizText) typography.headlineSmall else typography.bodyLarge
+    val buttonStyle = if (largerQuizText) typography.titleMedium else typography.labelLarge
+    val feedbackStyle = if (largerQuizText) typography.titleLarge else typography.bodyLarge
+    val scrollState = key(question.country) { rememberScrollState() }
+
     Column(
-        modifier = Modifier.padding(24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Capital Cities Quiz",
-            style = MaterialTheme.typography.headlineMedium
+            style = typography.headlineMedium
         )
-        Text("What is the capital of ${question.country}?")
+        Text(
+            text = "What is the capital of ${question.country}?",
+            style = questionStyle
+        )
 
         question.options.forEach { city ->
             Button(
                 onClick = { onAnswerSelected(city) },
                 enabled = answer == null
             ) {
-                Text(city)
+                Text(city, style = buttonStyle)
             }
         }
 
         if (answer != null) {
             val feedback = if (answer == question.correctCapital) "Correct!" else "Incorrect."
-            Text("$feedback ${question.correctCapital} is the capital of ${question.country}.")
-            Text("Region: ${question.region}")
+            Text(
+                text = "$feedback ${question.correctCapital} is the capital of ${question.country}.",
+                style = feedbackStyle
+            )
+            Text("Region: ${question.region}", style = feedbackStyle)
 
             if (regionSource != null) {
-                Text("Region source: $regionSource")
+                Text("Region source: $regionSource", style = feedbackStyle)
             }
 
             if (finalScoreText != null) {
-                Text(finalScoreText)
+                Text(finalScoreText, style = feedbackStyle)
                 Button(onClick = onBackHome) {
-                    Text("Back to Home")
+                    Text("Back to Home", style = buttonStyle)
                 }
             } else if (onNext != null) {
                 Button(onClick = onNext) {
-                    Text("Next Question")
+                    Text("Next Question", style = buttonStyle)
                 }
             }
         }
@@ -205,7 +263,9 @@ private fun StatisticsScreen(
     onBackHome: () -> Unit
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -243,13 +303,54 @@ private fun StatisticsScreen(
     }
 }
 
+@Composable
+private fun SettingsScreen(
+    largerQuizText: Boolean,
+    onLargerQuizTextChange: (Boolean) -> Unit,
+    onBackHome: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "Settings",
+            style = MaterialTheme.typography.headlineMedium
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = largerQuizText,
+                    role = Role.Switch,
+                    onValueChange = onLargerQuizTextChange
+                )
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Larger quiz text", modifier = Modifier.weight(1f))
+            Switch(checked = largerQuizText, onCheckedChange = null)
+        }
+
+        Button(onClick = onBackHome) {
+            Text("Back to Home")
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 fun GreetingPreview() {
     A3EducationAppTheme {
         HomeScreen(
             onStartQuiz = {},
-            onOpenStatistics = {}
+            onOpenStatistics = {},
+            onOpenSettings = {}
         )
     }
 }
